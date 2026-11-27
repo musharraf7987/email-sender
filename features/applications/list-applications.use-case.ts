@@ -1,8 +1,9 @@
 import { applicationRepository } from '@/features/applications/application.repository';
 import { listApplicationsSchema } from '@/features/applications/application.schema';
 import { expireStaleApplications } from '@/features/applications/expire-stale-applications';
+import { getFollowUpCutoff } from '@/lib/follow-up';
 import type { PaginationMeta } from '@/types';
-import type { Application } from '@prisma/client';
+import type { Application, Prisma } from '@prisma/client';
 
 type ListApplicationsResult = {
   applications: Application[];
@@ -13,12 +14,21 @@ type ListApplicationsResult = {
 export async function listApplications(input: unknown): Promise<ListApplicationsResult> {
   await expireStaleApplications();
 
-  const { status, search, sentFrom, page, limit } = listApplicationsSchema.parse(input);
+  const { status, search, sentFrom, followUpDue, page, limit } =
+    listApplicationsSchema.parse(input);
   const skip = (page - 1) * limit;
 
-  const where = {
+  const where: Prisma.ApplicationWhereInput = {
     ...(status ? { status } : {}),
     ...(sentFrom ? { sentFrom: { equals: sentFrom, mode: 'insensitive' as const } } : {}),
+    ...(followUpDue
+      ? {
+          emailSent: true,
+          status: 'applied',
+          appliedAt: { lte: getFollowUpCutoff() },
+          replyAt: null,
+        }
+      : {}),
     ...(search
       ? {
           OR: [

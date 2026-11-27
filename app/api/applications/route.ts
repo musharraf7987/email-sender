@@ -11,6 +11,7 @@ export const GET = withApiHandler(async (request: NextRequest) => {
     status: searchParams.get('status') ?? undefined,
     search: searchParams.get('search') ?? undefined,
     sentFrom: searchParams.get('sentFrom') ?? undefined,
+    followUpDue: searchParams.get('followUpDue') ?? undefined,
     page: searchParams.get('page') ?? undefined,
     limit: searchParams.get('limit') ?? undefined,
   });

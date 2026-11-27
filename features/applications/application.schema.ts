@@ -9,6 +9,10 @@ export const listApplicationsSchema = z.object({
   status: z.string().optional(),
   search: z.string().optional(),
   sentFrom: z.string().optional(),
+  followUpDue: z
+    .union([z.literal('true'), z.literal('false'), z.boolean()])
+    .optional()
+    .transform((value) => value === true || value === 'true'),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });

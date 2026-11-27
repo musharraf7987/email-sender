@@ -184,10 +184,35 @@ export type ApplicationRecord = {
   tags: string | null;
 };
 
+export type ApplicationStats = {
+  total: number;
+  sent: number;
+  opened: number;
+  replied: number;
+  interview: number;
+  followUpDue: number;
+  openRate: number;
+  replyRate: number;
+  bySender: Array<{
+    sentFrom: string;
+    sent: number;
+    opened: number;
+    replied: number;
+  }>;
+};
+
+export async function fetchApplicationStats(): Promise<ApplicationStats> {
+  const response = await fetch('/api/applications/stats');
+  const data = await parseJson<ApiSuccess<{ stats: ApplicationStats }> | ApiError>(response);
+  if (!data.success) throw new Error(data.error);
+  return data.stats;
+}
+
 export async function fetchApplicationsList(params: {
   status?: string;
   search?: string;
   sentFrom?: string;
+  followUpDue?: boolean;
   page?: number;
   limit?: number;
 }) {
@@ -195,6 +220,7 @@ export async function fetchApplicationsList(params: {
   if (params.status) query.set('status', params.status);
   if (params.search) query.set('search', params.search);
   if (params.sentFrom) query.set('sentFrom', params.sentFrom);
+  if (params.followUpDue) query.set('followUpDue', 'true');
   if (params.page) query.set('page', String(params.page));
   if (params.limit) query.set('limit', String(params.limit));
 

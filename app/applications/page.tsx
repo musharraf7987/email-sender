@@ -42,10 +42,12 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   checkInboxReplies,
   deleteApplicationRecord,
+  fetchApplicationStats,
   fetchApplicationsList,
   fetchSenderAccounts,
   updateApplicationRecord,
   type ApplicationRecord,
+  type ApplicationStats,
   type SenderAccount,
 } from '@/hooks/use-api';
 import {
@@ -54,6 +56,7 @@ import {
   PAGE_SIZE,
   PRIORITIES,
 } from '@/lib/constants';
+import { FOLLOW_UP_AFTER_DAYS } from '@/lib/follow-up';
 import { daysUntilExpiry, formatDate } from '@/lib/format';
 import type { PaginationMeta } from '@/types';
 
@@ -104,7 +107,9 @@ export default function ApplicationsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sentFromFilter, setSentFromFilter] = useState('all');
+  const [followUpOnly, setFollowUpOnly] = useState(false);
   const [senderAccounts, setSenderAccounts] = useState<SenderAccount[]>([]);
+  const [stats, setStats] = useState<ApplicationStats | null>(null);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [editing, setEditing] = useState<Application | null>(null);
@@ -119,14 +124,27 @@ export default function ApplicationsPage() {
   const pollInFlightRef = useRef(false);
 
   const hasActiveFilters =
-    statusFilter !== 'all' || sentFromFilter !== 'all' || search.trim().length > 0;
+    statusFilter !== 'all' ||
+    sentFromFilter !== 'all' ||
+    followUpOnly ||
+    search.trim().length > 0;
   const totalAll = Object.values(statusCounts).reduce((sum, count) => sum + count, 0);
+
+  const loadStats = useCallback(async () => {
+    try {
+      const next = await fetchApplicationStats();
+      setStats(next);
+    } catch {
+      // non-blocking
+    }
+  }, []);
 
   useEffect(() => {
     void fetchSenderAccounts()
       .then(setSenderAccounts)
       .catch(() => setSenderAccounts([]));
-  }, []);
+    void loadStats();
+  }, [loadStats]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -153,6 +171,7 @@ export default function ApplicationsPage() {
         status: statusFilter !== 'all' ? statusFilter : undefined,
         search: search || undefined,
         sentFrom: sentFromFilter !== 'all' ? sentFromFilter : undefined,
+        followUpDue: followUpOnly || undefined,
         page,
         limit: PAGE_SIZE,
       });
@@ -162,6 +181,7 @@ export default function ApplicationsPage() {
       setApplications(data.applications);
       setPagination(data.pagination);
       if (data.statusCounts) setStatusCounts(data.statusCounts);
+      void loadStats();
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
       setMessage({
@@ -173,7 +193,7 @@ export default function ApplicationsPage() {
         setLoading(false);
       }
     }
-  }, [search, statusFilter, sentFromFilter, page]);
+  }, [search, statusFilter, sentFromFilter, followUpOnly, page, loadStats]);
 
   useEffect(() => {
     fetchApplications();
@@ -247,6 +267,7 @@ export default function ApplicationsPage() {
     setSearch('');
     setStatusFilter('all');
     setSentFromFilter('all');
+    setFollowUpOnly(false);
     setPage(1);
   };
 
@@ -384,6 +405,79 @@ export default function ApplicationsPage() {
           </Alert>
         )}
 
+        {stats && (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <Card className="border-border/60 bg-card/50">
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Sent</p>
+                <p className="mt-1 text-2xl font-semibold">{stats.sent}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{stats.total} total apps</p>
+              </CardContent>
+            </Card>
+            <Card className="border-border/60 bg-card/50">
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Opened</p>
+                <p className="mt-1 text-2xl font-semibold text-emerald-400">{stats.opened}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{stats.openRate}% open rate</p>
+              </CardContent>
+            </Card>
+            <Card className="border-border/60 bg-card/50">
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Replied</p>
+                <p className="mt-1 text-2xl font-semibold text-sky-400">{stats.replied}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{stats.replyRate}% reply rate</p>
+              </CardContent>
+            </Card>
+            <Card className="border-border/60 bg-card/50">
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Interviews</p>
+                <p className="mt-1 text-2xl font-semibold text-amber-400">{stats.interview}</p>
+                <p className="mt-1 text-xs text-muted-foreground">status = interview</p>
+              </CardContent>
+            </Card>
+            <Card
+              className={`cursor-pointer border-border/60 transition-colors ${
+                followUpOnly ? 'bg-amber-500/10 ring-1 ring-amber-500/40' : 'bg-card/50 hover:bg-muted/30'
+              }`}
+              onClick={() => {
+                setFollowUpOnly((prev) => !prev);
+                setStatusFilter('all');
+                setPage(1);
+              }}
+            >
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Follow-up due</p>
+                <p className="mt-1 text-2xl font-semibold text-amber-300">{stats.followUpDue}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  No reply after {FOLLOW_UP_AFTER_DAYS}d · click to filter
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {stats && stats.bySender.length > 0 && (
+          <Card className="border-border/60 bg-card/40">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Per sender account</CardTitle>
+              <CardDescription>Kaunsi Gmail se kitna response aa raha hai</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {stats.bySender.map((row) => (
+                <div
+                  key={row.sentFrom}
+                  className="rounded-md border border-border/50 bg-background/40 px-3 py-2 text-sm"
+                >
+                  <p className="truncate font-medium">{row.sentFrom}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {row.sent} sent · {row.opened} opened · {row.replied} replied
+                  </p>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
         {/* Main table card — fills remaining height */}
         <Card className="flex min-h-0 flex-1 flex-col border-border/60">
           <CardHeader className="border-b border-border/40 pb-4">
@@ -392,6 +486,7 @@ export default function ApplicationsPage() {
                 <CardTitle className="text-lg">Applications</CardTitle>
                 <CardDescription>
                   Auto-expire after 15 days · Inbox replies detected automatically
+                  {followUpOnly ? ` · Showing follow-up due (${FOLLOW_UP_AFTER_DAYS}+ days)` : ''}
                 </CardDescription>
               </div>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
