@@ -27,6 +27,7 @@ export type SendEmailResult = {
   message: string;
   messageId?: string;
   applicationId?: string;
+  queued?: boolean;
 };
 
 export type PaginationMeta = {

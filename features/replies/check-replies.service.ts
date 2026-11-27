@@ -1,5 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
+import { getEmailAccounts, type EmailAccount } from '@/features/email/email-accounts';
 import { notifyReplyAlerts } from '@/features/notifications/notify-reply-alerts';
 import { prisma } from '@/lib/prisma';
 
@@ -95,58 +96,24 @@ const htmlToText = (html: string): string =>
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 
-export async function checkInboxReplies(): Promise<ReplyCheckResult> {
-  const user = process.env.EMAIL_USER;
-  const pass = process.env.EMAIL_PASS;
+type ApplicationRow = {
+  id: string;
+  email: string;
+  companyName: string | null;
+  messageId: string | null;
+  appliedAt: Date;
+  status: string;
+  replyBody: string | null;
+};
 
-  if (!user || !pass) {
-    throw new Error('EMAIL_USER and EMAIL_PASS are required for reply checking');
-  }
-
-  const applications = await prisma.application.findMany({
-    where: {
-      emailSent: true,
-      OR: [{ status: 'applied' }, { status: 'replied', replyBody: null }],
-    },
-    select: {
-      id: true,
-      email: true,
-      companyName: true,
-      messageId: true,
-      appliedAt: true,
-      status: true,
-      replyBody: true,
-    },
-    orderBy: { appliedAt: 'desc' },
-  });
-
-  if (applications.length === 0) {
-    return {
-      scanned: 0,
-      matched: 0,
-      updated: [],
-      skippedAutoReplies: 0,
-      whatsappNotified: 0,
-      whatsappFailed: 0,
-      telegramNotified: 0,
-      telegramFailed: 0,
-    };
-  }
-
-  const messageIdMap = new Map<string, (typeof applications)[number]>();
-  const emailMap = new Map<string, (typeof applications)[number]>();
-
-  for (const app of applications) {
-    const msgId = normalizeMessageId(app.messageId);
-    if (msgId && !messageIdMap.has(msgId)) {
-      messageIdMap.set(msgId, app);
-    }
-    const email = app.email.toLowerCase();
-    if (!emailMap.has(email)) {
-      emailMap.set(email, app);
-    }
-  }
-
+async function scanAccountInbox(params: {
+  account: EmailAccount;
+  applications: ApplicationRow[];
+  messageIdMap: Map<string, ApplicationRow>;
+  emailMap: Map<string, ApplicationRow>;
+  updatedIds: Set<string>;
+}): Promise<{ pending: PendingMatch[]; scanned: number; skippedAutoReplies: number }> {
+  const { account, messageIdMap, emailMap, updatedIds } = params;
   const since = new Date();
   since.setDate(since.getDate() - LOOKBACK_DAYS);
 
@@ -154,11 +121,10 @@ export async function checkInboxReplies(): Promise<ReplyCheckResult> {
     host: 'imap.gmail.com',
     port: 993,
     secure: true,
-    auth: { user, pass },
+    auth: { user: account.user, pass: account.pass },
     logger: false,
   });
 
-  const updatedIds = new Set<string>();
   const pending: PendingMatch[] = [];
   let scanned = 0;
   let skippedAutoReplies = 0;
@@ -170,16 +136,7 @@ export async function checkInboxReplies(): Promise<ReplyCheckResult> {
     try {
       const uids = await client.search({ since }, { uid: true });
       if (!uids || uids.length === 0) {
-        return {
-          scanned: 0,
-          matched: 0,
-          updated: [],
-          skippedAutoReplies: 0,
-          whatsappNotified: 0,
-          whatsappFailed: 0,
-          telegramNotified: 0,
-          telegramFailed: 0,
-        };
+        return { pending, scanned, skippedAutoReplies };
       }
 
       for await (const msg of client.fetch(
@@ -216,7 +173,7 @@ export async function checkInboxReplies(): Promise<ReplyCheckResult> {
           ...extractMessageIds(references),
         ];
 
-        let matchedApp: (typeof applications)[number] | undefined;
+        let matchedApp: ApplicationRow | undefined;
         let matchedBy: 'messageId' | 'email' | undefined;
 
         for (const relatedId of relatedIds) {
@@ -284,7 +241,10 @@ export async function checkInboxReplies(): Promise<ReplyCheckResult> {
             );
           }
         } catch (parseError) {
-          console.error(`Failed to download reply uid=${item.uid}:`, parseError);
+          console.error(
+            `Failed to download reply uid=${item.uid} on ${account.user}:`,
+            parseError
+          );
         }
       }
     } finally {
@@ -295,6 +255,83 @@ export async function checkInboxReplies(): Promise<ReplyCheckResult> {
       await client.logout();
     } catch {
       // ignore logout errors
+    }
+  }
+
+  return { pending, scanned, skippedAutoReplies };
+}
+
+export async function checkInboxReplies(): Promise<ReplyCheckResult> {
+  const accounts = getEmailAccounts();
+  if (accounts.length === 0) {
+    throw new Error(
+      'No email accounts configured. Set EMAIL_ACCOUNTS or EMAIL_USER + EMAIL_PASS.'
+    );
+  }
+
+  const applications = await prisma.application.findMany({
+    where: {
+      emailSent: true,
+      OR: [{ status: 'applied' }, { status: 'replied', replyBody: null }],
+    },
+    select: {
+      id: true,
+      email: true,
+      companyName: true,
+      messageId: true,
+      appliedAt: true,
+      status: true,
+      replyBody: true,
+    },
+    orderBy: { appliedAt: 'desc' },
+  });
+
+  if (applications.length === 0) {
+    return {
+      scanned: 0,
+      matched: 0,
+      updated: [],
+      skippedAutoReplies: 0,
+      whatsappNotified: 0,
+      whatsappFailed: 0,
+      telegramNotified: 0,
+      telegramFailed: 0,
+    };
+  }
+
+  const messageIdMap = new Map<string, ApplicationRow>();
+  const emailMap = new Map<string, ApplicationRow>();
+
+  for (const app of applications) {
+    const msgId = normalizeMessageId(app.messageId);
+    if (msgId && !messageIdMap.has(msgId)) {
+      messageIdMap.set(msgId, app);
+    }
+    const email = app.email.toLowerCase();
+    if (!emailMap.has(email)) {
+      emailMap.set(email, app);
+    }
+  }
+
+  const updatedIds = new Set<string>();
+  const pending: PendingMatch[] = [];
+  let scanned = 0;
+  let skippedAutoReplies = 0;
+
+  for (const account of accounts) {
+    try {
+      const result = await scanAccountInbox({
+        account,
+        applications,
+        messageIdMap,
+        emailMap,
+        updatedIds,
+      });
+      scanned += result.scanned;
+      skippedAutoReplies += result.skippedAutoReplies;
+      pending.push(...result.pending);
+    } catch (error) {
+      console.error(`Reply check failed for ${account.user}:`, error);
     }
   }
 

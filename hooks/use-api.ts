@@ -98,25 +98,47 @@ export async function checkDuplicateEmails(emails: string[]): Promise<DuplicateA
   return data.duplicates;
 }
 
+export type SenderAccount = {
+  user: string;
+  fromName: string;
+};
+
+export async function fetchSenderAccounts(): Promise<SenderAccount[]> {
+  const response = await fetch('/api/sender-accounts');
+  const data = await parseJson<ApiSuccess<{ accounts: SenderAccount[] }> | ApiError>(response);
+  if (!data.success) throw new Error(data.error);
+  return data.accounts;
+}
+
 export async function sendBulkEmails(payload: {
   emails: string[];
   templateId: string;
   jobTitle: string;
   recruiterPhone: string;
-}): Promise<{ success: boolean; message: string; results: SendEmailResult[] }> {
+  fromAccount?: string;
+}): Promise<{
+  success: boolean;
+  message: string;
+  results: SendEmailResult[];
+  queued?: boolean;
+}> {
   const response = await fetch('/api/send-email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
   const data = await parseJson<
-    ApiSuccess<{ message: string; results: SendEmailResult[] }> & { success: boolean } | ApiError
+    | (ApiSuccess<{ message: string; results: SendEmailResult[]; queued?: boolean }> & {
+        success: boolean;
+      })
+    | ApiError
   >(response);
   if (!data.success && 'error' in data) throw new Error(data.error);
   return {
     success: data.success,
     message: data.message,
     results: data.results,
+    queued: 'queued' in data ? data.queued : undefined,
   };
 }
 
@@ -133,6 +155,10 @@ export type ApplicationRecord = {
   messageId: string | null;
   emailSent: boolean;
   sendError: string | null;
+  sentFrom: string | null;
+  openedAt: string | null;
+  lastOpenedAt: string | null;
+  openCount: number;
   recruiterName: string | null;
   recruiterPhone: string | null;
   jobTitle: string | null;
@@ -150,12 +176,14 @@ export type ApplicationRecord = {
 export async function fetchApplicationsList(params: {
   status?: string;
   search?: string;
+  sentFrom?: string;
   page?: number;
   limit?: number;
 }) {
   const query = new URLSearchParams();
   if (params.status) query.set('status', params.status);
   if (params.search) query.set('search', params.search);
+  if (params.sentFrom) query.set('sentFrom', params.sentFrom);
   if (params.page) query.set('page', String(params.page));
   if (params.limit) query.set('limit', String(params.limit));
 

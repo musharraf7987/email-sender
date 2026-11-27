@@ -13,11 +13,12 @@ type ListApplicationsResult = {
 export async function listApplications(input: unknown): Promise<ListApplicationsResult> {
   await expireStaleApplications();
 
-  const { status, search, page, limit } = listApplicationsSchema.parse(input);
+  const { status, search, sentFrom, page, limit } = listApplicationsSchema.parse(input);
   const skip = (page - 1) * limit;
 
   const where = {
     ...(status ? { status } : {}),
+    ...(sentFrom ? { sentFrom: { equals: sentFrom, mode: 'insensitive' as const } } : {}),
     ...(search
       ? {
           OR: [
@@ -27,6 +28,7 @@ export async function listApplications(input: unknown): Promise<ListApplications
             { jobType: { contains: search, mode: 'insensitive' as const } },
             { recruiterPhone: { contains: search, mode: 'insensitive' as const } },
             { notes: { contains: search, mode: 'insensitive' as const } },
+            { sentFrom: { contains: search, mode: 'insensitive' as const } },
           ],
         }
       : {}),

@@ -20,6 +20,12 @@ model Application {
   messageId     String?
   emailSent     Boolean   @default(false)
   sendError     String?
+  sentFrom      String?
+
+  openTrackToken String?   @unique
+  openedAt       DateTime?
+  lastOpenedAt   DateTime?
+  openCount      Int       @default(0)
 
   recruiterName  String?
   recruiterPhone String?
@@ -43,11 +49,34 @@ model Application {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  queueJob EmailQueueJob?
+
   @@index([email])
   @@index([domain])
   @@index([status])
   @@index([appliedAt])
   @@index([expiresAt])
+}
+
+model EmailQueueJob {
+  id                   String    @id @default(cuid())
+  applicationId        String    @unique
+  application          Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  toEmail              String
+  subject              String
+  htmlBody             String
+  resumeId             String?
+  status               String    @default("pending")
+  preferredAccountUser String?
+  accountUser          String?
+  attempts             Int       @default(0)
+  lastError            String?
+  sentAt               DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([accountUser, sentAt])
 }
 
 model Resume {

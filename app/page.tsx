@@ -17,8 +17,10 @@ import {
 import {
   checkDuplicateEmails,
   fetchResumes,
+  fetchSenderAccounts,
   fetchTemplates,
   sendBulkEmails,
+  type SenderAccount,
 } from '@/hooks/use-api';
 import { formatDate } from '@/lib/format';
 import { applyTemplate } from '@/lib/template-utils';
@@ -57,6 +59,8 @@ export default function Home() {
   const [emails, setEmails] = useState<string[]>(['']);
   const [templates, setTemplates] = useState<EmailTemplate[]>([]);
   const [resumes, setResumes] = useState<ResumeMeta[]>([]);
+  const [senderAccounts, setSenderAccounts] = useState<SenderAccount[]>([]);
+  const [fromAccount, setFromAccount] = useState('all');
   const [templatesLoading, setTemplatesLoading] = useState(true);
   const [templateId, setTemplateId] = useState('');
   const [recruiterPhone, setRecruiterPhone] = useState('');
@@ -100,11 +104,33 @@ export default function Home() {
     [emails]
   );
 
+  const selectedSender = useMemo(() => {
+    if (fromAccount === 'all') return null;
+    return senderAccounts.find((account) => account.user === fromAccount) ?? null;
+  }, [fromAccount, senderAccounts]);
+
+  const previewFromLabel = useMemo(() => {
+    if (selectedSender) {
+      return `${selectedSender.fromName} <${selectedSender.user}>`;
+    }
+    if (senderAccounts.length === 0) return 'Loading senders…';
+    if (senderAccounts.length === 1) {
+      const only = senderAccounts[0];
+      return `${only.fromName} <${only.user}>`;
+    }
+    return `Rotate (${senderAccounts.length} accounts)`;
+  }, [selectedSender, senderAccounts]);
+
   const loadTemplates = useCallback(async () => {
     setTemplatesLoading(true);
     try {
-      const [loaded, loadedResumes] = await Promise.all([fetchTemplates(), fetchResumes()]);
+      const [loaded, loadedResumes, loadedSenders] = await Promise.all([
+        fetchTemplates(),
+        fetchResumes(),
+        fetchSenderAccounts(),
+      ]);
       setResumes(loadedResumes);
+      setSenderAccounts(loadedSenders);
       if (loaded.length > 0) {
         setTemplates(loaded);
         setTemplateId(loaded[0].id);
@@ -166,6 +192,7 @@ export default function Home() {
         templateId,
         jobTitle: template.jobType,
         recruiterPhone,
+        fromAccount,
       });
 
       setResults(data.results || []);
@@ -173,13 +200,18 @@ export default function Home() {
       const totalCount = data.results?.length || 0;
 
       if (data.success) {
-        setMessage({ type: 'success', text: `All ${totalCount} email(s) sent successfully!` });
+        setMessage({
+          type: 'success',
+          text:
+            data.message ||
+            `${totalCount} email(s) queued. Sending in background across your accounts.`,
+        });
         setEmails(['']);
         setRecruiterPhone('');
       } else {
         setMessage({
           type: 'error',
-          text: `${successCount} of ${totalCount} email(s) sent successfully. Some failed.`,
+          text: `${successCount} of ${totalCount} email(s) queued/sent. Some failed.`,
         });
       }
     } catch (error) {
@@ -279,21 +311,34 @@ export default function Home() {
       <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 p-4 sm:p-6 lg:flex-row lg:gap-8 lg:p-8">
         {/* Left Panel — Form */}
         <div className="flex w-full flex-col gap-6 lg:w-[420px] lg:shrink-0 xl:w-[460px]">
-          {/* Profile Card */}
+          {/* Profile Card — name + sender picker */}
           <Card className="border-border/60 bg-card/50">
             <CardContent className="flex items-center gap-4 p-4">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/15">
                 <User className="h-5 w-5 text-primary" />
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <p className="font-medium">Musharraf Ansari</p>
-                <a
-                  href="mailto:musharraf.code@gmail.com"
-                  className="flex items-center gap-1.5 truncate text-sm text-muted-foreground hover:text-primary hover:underline"
+                <Select
+                  value={fromAccount}
+                  onValueChange={setFromAccount}
+                  disabled={loading || senderAccounts.length === 0}
                 >
-                  <Mail className="h-3.5 w-3.5 shrink-0" />
-                  musharraf.code@gmail.com
-                </a>
+                  <SelectTrigger
+                    id="fromAccount"
+                    className="h-8 w-full max-w-full border-border/50 bg-background/60 text-sm"
+                  >
+                    <SelectValue placeholder="Select sender email" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All accounts (rotate)</SelectItem>
+                    {senderAccounts.map((account) => (
+                      <SelectItem key={account.user} value={account.user}>
+                        {account.user}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
                 <Paperclip className="mr-1 h-3 w-3" />
@@ -502,7 +547,7 @@ export default function Home() {
                     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
                       <div>
                         <span className="text-muted-foreground">From: </span>
-                        <span className="font-medium">Musharraf &lt;musharraf.code@gmail.com&gt;</span>
+                        <span className="font-medium">{previewFromLabel}</span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">To: </span>

@@ -8,6 +8,7 @@ export const checkDuplicatesSchema = z.object({
 export const listApplicationsSchema = z.object({
   status: z.string().optional(),
   search: z.string().optional(),
+  sentFrom: z.string().optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });

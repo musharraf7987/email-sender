@@ -10,6 +10,7 @@ export const GET = withApiHandler(async (request: NextRequest) => {
   const result = await listApplications({
     status: searchParams.get('status') ?? undefined,
     search: searchParams.get('search') ?? undefined,
+    sentFrom: searchParams.get('sentFrom') ?? undefined,
     page: searchParams.get('page') ?? undefined,
     limit: searchParams.get('limit') ?? undefined,
   });

@@ -43,8 +43,10 @@ import {
   checkInboxReplies,
   deleteApplicationRecord,
   fetchApplicationsList,
+  fetchSenderAccounts,
   updateApplicationRecord,
   type ApplicationRecord,
+  type SenderAccount,
 } from '@/hooks/use-api';
 import {
   APPLICATION_STATUSES,
@@ -101,6 +103,8 @@ export default function ApplicationsPage() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [sentFromFilter, setSentFromFilter] = useState('all');
+  const [senderAccounts, setSenderAccounts] = useState<SenderAccount[]>([]);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [editing, setEditing] = useState<Application | null>(null);
@@ -114,8 +118,15 @@ export default function ApplicationsPage() {
   const abortRef = useRef<AbortController | null>(null);
   const pollInFlightRef = useRef(false);
 
-  const hasActiveFilters = statusFilter !== 'all' || search.trim().length > 0;
+  const hasActiveFilters =
+    statusFilter !== 'all' || sentFromFilter !== 'all' || search.trim().length > 0;
   const totalAll = Object.values(statusCounts).reduce((sum, count) => sum + count, 0);
+
+  useEffect(() => {
+    void fetchSenderAccounts()
+      .then(setSenderAccounts)
+      .catch(() => setSenderAccounts([]));
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -141,6 +152,7 @@ export default function ApplicationsPage() {
       const data = await fetchApplicationsList({
         status: statusFilter !== 'all' ? statusFilter : undefined,
         search: search || undefined,
+        sentFrom: sentFromFilter !== 'all' ? sentFromFilter : undefined,
         page,
         limit: PAGE_SIZE,
       });
@@ -161,7 +173,7 @@ export default function ApplicationsPage() {
         setLoading(false);
       }
     }
-  }, [search, statusFilter, page]);
+  }, [search, statusFilter, sentFromFilter, page]);
 
   useEffect(() => {
     fetchApplications();
@@ -234,6 +246,7 @@ export default function ApplicationsPage() {
     setSearchInput('');
     setSearch('');
     setStatusFilter('all');
+    setSentFromFilter('all');
     setPage(1);
   };
 
@@ -410,6 +423,25 @@ export default function ApplicationsPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                <Select
+                  value={sentFromFilter}
+                  onValueChange={(value) => {
+                    setSentFromFilter(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-full sm:w-[240px]">
+                    <SelectValue placeholder="All sender emails" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All sender emails</SelectItem>
+                    {senderAccounts.map((account) => (
+                      <SelectItem key={account.user} value={account.user}>
+                        {account.user}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 {hasActiveFilters && (
                   <Button variant="ghost" size="sm" onClick={clearFilters}>
                     <X className="h-4 w-4" />
@@ -464,6 +496,22 @@ export default function ApplicationsPage() {
                         <div className="space-y-1 text-sm">
                           <div className="break-all text-muted-foreground">{app.email}</div>
                           <div>{app.jobType}</div>
+                          <div className="text-xs text-muted-foreground">
+                            From:{' '}
+                            <span className="break-all text-foreground">
+                              {app.sentFrom || (app.emailSent ? '—' : app.sendError ? 'Failed' : 'Queued…')}
+                            </span>
+                          </div>
+                          <div className="text-xs">
+                            {app.openedAt ? (
+                              <span className="text-emerald-400">
+                                Opened {formatDate(app.openedAt)}
+                                {app.openCount > 1 ? ` · ${app.openCount}×` : ''}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">Not opened yet</span>
+                            )}
+                          </div>
                           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                             <span>Applied {formatDate(app.appliedAt)}</span>
                             <span>
@@ -471,7 +519,7 @@ export default function ApplicationsPage() {
                               {app.status === 'applied' && daysLeft >= 0 ? ` · ${daysLeft}d left` : ''}
                             </span>
                           </div>
-                          {!app.emailSent && (
+                          {!app.emailSent && app.sendError && (
                             <div className="text-xs text-destructive">Send failed</div>
                           )}
                         </div>
@@ -500,7 +548,9 @@ export default function ApplicationsPage() {
                       <tr className="border-b bg-muted/40 text-left">
                         <th className="px-4 py-3 font-medium text-muted-foreground">Company</th>
                         <th className="px-4 py-3 font-medium text-muted-foreground">Email</th>
+                        <th className="px-4 py-3 font-medium text-muted-foreground">Sent from</th>
                         <th className="px-4 py-3 font-medium text-muted-foreground">Job</th>
+                        <th className="px-4 py-3 font-medium text-muted-foreground">Opened</th>
                         <th className="px-4 py-3 font-medium text-muted-foreground">Status</th>
                         <th className="px-4 py-3 font-medium text-muted-foreground">Applied</th>
                         <th className="px-4 py-3 font-medium text-muted-foreground">Expires</th>
@@ -517,12 +567,29 @@ export default function ApplicationsPage() {
                               <div className="text-xs text-muted-foreground">{app.domain}</div>
                             </td>
                             <td className="max-w-[200px] truncate px-4 py-3 align-top">{app.email}</td>
+                            <td className="max-w-[180px] truncate px-4 py-3 align-top text-xs text-muted-foreground">
+                              {app.sentFrom ||
+                                (app.emailSent ? '—' : app.sendError ? 'Failed' : 'Queued…')}
+                            </td>
                             <td className="px-4 py-3 align-top">{app.jobType}</td>
+                            <td className="px-4 py-3 align-top text-xs">
+                              {app.openedAt ? (
+                                <div>
+                                  <div className="font-medium text-emerald-400">Opened</div>
+                                  <div className="text-muted-foreground">{formatDate(app.openedAt)}</div>
+                                  {app.openCount > 1 && (
+                                    <div className="text-muted-foreground">{app.openCount}× opens</div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </td>
                             <td className="px-4 py-3 align-top">
                               <Badge variant={statusVariant(app.status)} className="capitalize">
                                 {app.status}
                               </Badge>
-                              {!app.emailSent && (
+                              {!app.emailSent && app.sendError && (
                                 <div className="mt-1 text-xs text-destructive">Send failed</div>
                               )}
                             </td>
