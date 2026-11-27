@@ -134,6 +134,17 @@ export async function sendBulkEmails(payload: {
     | ApiError
   >(response);
   if (!data.success && 'error' in data) throw new Error(data.error);
+
+  // Hobby plan allows only daily crons — kick the queue from the browser as backup
+  if ('queued' in data && data.queued) {
+    const kick = () => {
+      void fetch('/api/process-email-queue', { method: 'POST' }).catch(() => undefined);
+    };
+    kick();
+    window.setTimeout(kick, 20_000);
+    window.setTimeout(kick, 45_000);
+  }
+
   return {
     success: data.success,
     message: data.message,
