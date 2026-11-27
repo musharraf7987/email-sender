@@ -1,6 +1,8 @@
+import { waitUntil } from '@vercel/functions';
+
 /**
  * Fire-and-forget work that continues after the HTTP response when possible.
- * Uses Vercel waitUntil when available; otherwise starts the promise locally.
+ * Uses Vercel waitUntil; locally the promise still runs until the process ends.
  */
 export function runInBackground(task: () => Promise<void>): void {
   const promise = task().catch((error) => {
@@ -8,18 +10,8 @@ export function runInBackground(task: () => Promise<void>): void {
   });
 
   try {
-    // Optional dependency — present on Vercel runtime
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const vercel = require('@vercel/functions') as {
-      waitUntil?: (p: Promise<unknown>) => void;
-    };
-    if (typeof vercel.waitUntil === 'function') {
-      vercel.waitUntil(promise);
-      return;
-    }
+    waitUntil(promise);
   } catch {
-    // not on Vercel / package not installed
+    void promise;
   }
-
-  void promise;
 }
