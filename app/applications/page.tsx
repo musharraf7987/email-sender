@@ -3,9 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  Briefcase,
+  Eye,
   LayoutList,
   Loader2,
+  Mail,
   MailCheck,
+  MessageSquareReply,
+  RefreshCw,
   Search,
   Send,
   X,
@@ -406,99 +411,203 @@ export default function ApplicationsPage() {
         )}
 
         {stats && (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <Card className="border-border/60 bg-card/50">
-              <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground">Sent</p>
-                <p className="mt-1 text-2xl font-semibold">{stats.sent}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{stats.total} total apps</p>
-              </CardContent>
-            </Card>
-            <Card className="border-border/60 bg-card/50">
-              <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground">Opened</p>
-                <p className="mt-1 text-2xl font-semibold text-emerald-400">{stats.opened}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{stats.openRate}% open rate</p>
-              </CardContent>
-            </Card>
-            <Card className="border-border/60 bg-card/50">
-              <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground">Replied</p>
-                <p className="mt-1 text-2xl font-semibold text-sky-400">{stats.replied}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{stats.replyRate}% reply rate</p>
-              </CardContent>
-            </Card>
-            <Card className="border-border/60 bg-card/50">
-              <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground">Interviews</p>
-                <p className="mt-1 text-2xl font-semibold text-amber-400">{stats.interview}</p>
-                <p className="mt-1 text-xs text-muted-foreground">status = interview</p>
-              </CardContent>
-            </Card>
-            <Card
-              className={`cursor-pointer border-border/60 transition-colors ${
-                followUpOnly ? 'bg-amber-500/10 ring-1 ring-amber-500/40' : 'bg-card/50 hover:bg-muted/30'
-              }`}
-              onClick={() => {
-                setFollowUpOnly((prev) => !prev);
-                setStatusFilter('all');
-                setPage(1);
-              }}
-            >
-              <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground">Follow-up due</p>
-                <p className="mt-1 text-2xl font-semibold text-amber-300">{stats.followUpDue}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  No reply after {FOLLOW_UP_AFTER_DAYS}d · click to filter
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {stats && stats.bySender.length > 0 && (
-          <Card className="border-border/60 bg-card/40">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Per sender account</CardTitle>
-              <CardDescription>Kaunsi Gmail se kitna response aa raha hai</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {stats.bySender.map((row) => (
-                <div
-                  key={row.sentFrom}
-                  className="rounded-md border border-border/50 bg-background/40 px-3 py-2 text-sm"
-                >
-                  <p className="truncate font-medium">{row.sentFrom}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {row.sent} sent · {row.opened} opened · {row.replied} replied
-                  </p>
-                </div>
+          <section className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+              {[
+                {
+                  label: 'Sent',
+                  value: stats.sent,
+                  hint: `${stats.total} total apps`,
+                  icon: Send,
+                  valueClass: 'text-foreground',
+                  iconWrap: 'bg-primary/15 text-primary',
+                },
+                {
+                  label: 'Opened',
+                  value: stats.opened,
+                  hint: `${stats.openRate}% open rate`,
+                  icon: Eye,
+                  valueClass: 'text-emerald-400',
+                  iconWrap: 'bg-emerald-500/15 text-emerald-400',
+                },
+                {
+                  label: 'Replied',
+                  value: stats.replied,
+                  hint: `${stats.replyRate}% reply rate`,
+                  icon: MessageSquareReply,
+                  valueClass: 'text-sky-400',
+                  iconWrap: 'bg-sky-500/15 text-sky-400',
+                },
+                {
+                  label: 'Interviews',
+                  value: stats.interview,
+                  hint: 'Marked as interview',
+                  icon: Briefcase,
+                  valueClass: 'text-violet-300',
+                  iconWrap: 'bg-violet-500/15 text-violet-300',
+                },
+              ].map((item) => (
+                <Card key={item.label} className="border-border/50 bg-gradient-to-b from-card/80 to-card/40">
+                  <CardContent className="flex items-start gap-3 p-4">
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${item.iconWrap}`}
+                    >
+                      <item.icon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        {item.label}
+                      </p>
+                      <p className={`mt-0.5 text-2xl font-semibold tabular-nums ${item.valueClass}`}>
+                        {item.value}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{item.hint}</p>
+                    </div>
+                  </CardContent>
+                </Card>
               ))}
-            </CardContent>
-          </Card>
+
+              <Card
+                role="button"
+                tabIndex={0}
+                className={`border-border/50 transition-all ${
+                  followUpOnly
+                    ? 'bg-amber-500/10 ring-1 ring-amber-400/50'
+                    : 'bg-gradient-to-b from-card/80 to-card/40 hover:border-amber-400/30 hover:bg-amber-500/5'
+                }`}
+                onClick={() => {
+                  setFollowUpOnly((prev) => !prev);
+                  setStatusFilter('all');
+                  setPage(1);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setFollowUpOnly((prev) => !prev);
+                    setStatusFilter('all');
+                    setPage(1);
+                  }
+                }}
+              >
+                <CardContent className="flex items-start gap-3 p-4">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-300">
+                    <RefreshCw className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      Follow-up due
+                    </p>
+                    <p className="mt-0.5 text-2xl font-semibold tabular-nums text-amber-300">
+                      {stats.followUpDue}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      No reply after {FOLLOW_UP_AFTER_DAYS}d · click to filter
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {stats.bySender.length > 0 && (
+              <Card className="overflow-hidden border-border/50 bg-gradient-to-br from-card/70 via-card/50 to-background/40">
+                <CardHeader className="border-b border-border/40 pb-3">
+                  <CardTitle className="text-base">Per sender account</CardTitle>
+                  <CardDescription>
+                    Response performance by the Gmail account used to send
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {stats.bySender.map((row) => {
+                    const openPct =
+                      row.sent > 0 ? Math.round((row.opened / row.sent) * 1000) / 10 : 0;
+                    const replyPct =
+                      row.sent > 0 ? Math.round((row.replied / row.sent) * 1000) / 10 : 0;
+                    return (
+                      <button
+                        key={row.sentFrom}
+                        type="button"
+                        className={`rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                          sentFromFilter === row.sentFrom
+                            ? 'border-primary/50 bg-primary/10'
+                            : 'border-border/50 bg-background/35 hover:border-border hover:bg-muted/20'
+                        }`}
+                        onClick={() => {
+                          setSentFromFilter((prev) =>
+                            prev === row.sentFrom ? 'all' : row.sentFrom
+                          );
+                          setPage(1);
+                        }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                            <Mail className="h-3.5 w-3.5" />
+                          </div>
+                          <p className="min-w-0 truncate text-sm font-medium">{row.sentFrom}</p>
+                        </div>
+                        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                          <div className="rounded-lg bg-muted/30 px-1.5 py-1.5">
+                            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                              Sent
+                            </p>
+                            <p className="text-sm font-semibold tabular-nums">{row.sent}</p>
+                          </div>
+                          <div className="rounded-lg bg-emerald-500/10 px-1.5 py-1.5">
+                            <p className="text-[10px] uppercase tracking-wide text-emerald-400/80">
+                              Open
+                            </p>
+                            <p className="text-sm font-semibold tabular-nums text-emerald-400">
+                              {row.opened}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground">{openPct}%</p>
+                          </div>
+                          <div className="rounded-lg bg-sky-500/10 px-1.5 py-1.5">
+                            <p className="text-[10px] uppercase tracking-wide text-sky-400/80">
+                              Reply
+                            </p>
+                            <p className="text-sm font-semibold tabular-nums text-sky-400">
+                              {row.replied}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground">{replyPct}%</p>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            )}
+          </section>
         )}
 
         {/* Main table card — fills remaining height */}
-        <Card className="flex min-h-0 flex-1 flex-col border-border/60">
-          <CardHeader className="border-b border-border/40 pb-4">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden border-border/50 shadow-sm shadow-black/20">
+          <CardHeader className="space-y-4 border-b border-border/40 bg-muted/10 pb-4">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <CardTitle className="text-lg">Applications</CardTitle>
                 <CardDescription>
-                  Auto-expire after 15 days · Inbox replies detected automatically
-                  {followUpOnly ? ` · Showing follow-up due (${FOLLOW_UP_AFTER_DAYS}+ days)` : ''}
+                  Auto-expire after 15 days · replies detected from inbox
+                  {followUpOnly ? ` · follow-up due (${FOLLOW_UP_AFTER_DAYS}+ days)` : ''}
                 </CardDescription>
               </div>
+              {hasActiveFilters && (
+                <Button variant="outline" size="sm" onClick={clearFilters} className="w-fit">
+                  <X className="h-4 w-4" />
+                  Clear filters
+                </Button>
+              )}
+            </div>
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+              <div className="relative min-w-0 flex-1">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="border-border/50 bg-background/50 pl-9"
+                  placeholder="Search email, company, domain..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                />
+              </div>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <div className="relative flex-1 sm:min-w-[280px]">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    className="pl-9"
-                    placeholder="Search email, company, domain..."
-                    value={searchInput}
-                    onChange={(e) => setSearchInput(e.target.value)}
-                  />
-                </div>
                 <Select
                   value={statusFilter}
                   onValueChange={(value) => {
@@ -506,7 +615,7 @@ export default function ApplicationsPage() {
                     setPage(1);
                   }}
                 >
-                  <SelectTrigger className="w-full sm:w-[200px]">
+                  <SelectTrigger className="w-full border-border/50 bg-background/50 sm:w-[190px]">
                     <SelectValue placeholder="All statuses" />
                   </SelectTrigger>
                   <SelectContent>
@@ -525,7 +634,7 @@ export default function ApplicationsPage() {
                     setPage(1);
                   }}
                 >
-                  <SelectTrigger className="w-full sm:w-[240px]">
+                  <SelectTrigger className="w-full border-border/50 bg-background/50 sm:w-[230px]">
                     <SelectValue placeholder="All sender emails" />
                   </SelectTrigger>
                   <SelectContent>
@@ -537,12 +646,6 @@ export default function ApplicationsPage() {
                     ))}
                   </SelectContent>
                 </Select>
-                {hasActiveFilters && (
-                  <Button variant="ghost" size="sm" onClick={clearFilters}>
-                    <X className="h-4 w-4" />
-                    Clear
-                  </Button>
-                )}
               </div>
             </div>
           </CardHeader>
@@ -554,11 +657,14 @@ export default function ApplicationsPage() {
                 Loading applications...
               </div>
             ) : applications.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 p-16 text-center text-muted-foreground">
-                <p>
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 p-16 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted/40">
+                  <LayoutList className="h-6 w-6 text-muted-foreground" />
+                </div>
+                <p className="max-w-sm text-sm text-muted-foreground">
                   {hasActiveFilters
                     ? statusFilter === 'replied' && (statusCounts.replied || 0) === 0
-                      ? 'Abhi koi application "replied" mark nahi hai. Status dropdown se replied select karo.'
+                      ? 'No applications are marked as replied yet. Try another status filter.'
                       : 'No applications match your filters.'
                     : 'No applications yet. Send your first one from the home page.'}
                 </p>
@@ -577,7 +683,7 @@ export default function ApplicationsPage() {
                     return (
                       <div
                         key={app.id}
-                        className="space-y-3 rounded-lg border border-border/60 bg-card p-4"
+                        className="space-y-3 rounded-xl border border-border/50 bg-gradient-to-b from-card to-card/60 p-4 shadow-sm shadow-black/10"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -588,18 +694,20 @@ export default function ApplicationsPage() {
                             {app.status}
                           </Badge>
                         </div>
-                        <div className="space-y-1 text-sm">
+                        <div className="space-y-1.5 text-sm">
                           <div className="break-all text-muted-foreground">{app.email}</div>
-                          <div>{app.jobType}</div>
-                          <div className="text-xs text-muted-foreground">
+                          <div className="font-medium">{app.jobType}</div>
+                          <div className="rounded-lg bg-muted/25 px-2.5 py-1.5 text-xs text-muted-foreground">
                             From:{' '}
                             <span className="break-all text-foreground">
-                              {app.sentFrom || (app.emailSent ? '—' : app.sendError ? 'Failed' : 'Queued…')}
+                              {app.sentFrom ||
+                                (app.emailSent ? '—' : app.sendError ? 'Failed' : 'Queued…')}
                             </span>
                           </div>
                           <div className="text-xs">
                             {app.openedAt ? (
-                              <span className="text-emerald-400">
+                              <span className="inline-flex items-center gap-1 text-emerald-400">
+                                <Eye className="h-3 w-3" />
                                 Opened {formatDate(app.openedAt)}
                                 {app.openCount > 1 ? ` · ${app.openCount}×` : ''}
                               </span>
@@ -618,7 +726,7 @@ export default function ApplicationsPage() {
                             <div className="text-xs text-destructive">Send failed</div>
                           )}
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 pt-1">
                           <Button size="sm" variant="outline" className="flex-1" onClick={() => openEdit(app)}>
                             Edit
                           </Button>
@@ -639,38 +747,64 @@ export default function ApplicationsPage() {
                 {/* Desktop table */}
                 <div className="hidden min-h-0 flex-1 overflow-auto md:block">
                   <table className="w-full text-sm">
-                    <thead className="sticky top-0 z-[1] bg-muted/80 backdrop-blur-sm">
-                      <tr className="border-b bg-muted/40 text-left">
-                        <th className="px-4 py-3 font-medium text-muted-foreground">Company</th>
-                        <th className="px-4 py-3 font-medium text-muted-foreground">Email</th>
-                        <th className="px-4 py-3 font-medium text-muted-foreground">Sent from</th>
-                        <th className="px-4 py-3 font-medium text-muted-foreground">Job</th>
-                        <th className="px-4 py-3 font-medium text-muted-foreground">Opened</th>
-                        <th className="px-4 py-3 font-medium text-muted-foreground">Status</th>
-                        <th className="px-4 py-3 font-medium text-muted-foreground">Applied</th>
-                        <th className="px-4 py-3 font-medium text-muted-foreground">Expires</th>
-                        <th className="px-4 py-3 font-medium text-muted-foreground">Actions</th>
+                    <thead className="sticky top-0 z-[1] border-b border-border/50 bg-muted/70 backdrop-blur-md">
+                      <tr className="text-left">
+                        <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Company
+                        </th>
+                        <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Email
+                        </th>
+                        <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Sent from
+                        </th>
+                        <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Job
+                        </th>
+                        <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Opened
+                        </th>
+                        <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Status
+                        </th>
+                        <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Applied
+                        </th>
+                        <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Expires
+                        </th>
+                        <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Actions
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
                       {applications.map((app) => {
                         const daysLeft = daysUntilExpiry(app.expiresAt);
                         return (
-                          <tr key={app.id} className="border-b last:border-0 hover:bg-muted/20">
-                            <td className="px-4 py-3 align-top">
+                          <tr
+                            key={app.id}
+                            className="border-b border-border/40 last:border-0 hover:bg-muted/15"
+                          >
+                            <td className="px-4 py-3.5 align-top">
                               <div className="font-medium">{app.companyName || '—'}</div>
                               <div className="text-xs text-muted-foreground">{app.domain}</div>
                             </td>
-                            <td className="max-w-[200px] truncate px-4 py-3 align-top">{app.email}</td>
-                            <td className="max-w-[180px] truncate px-4 py-3 align-top text-xs text-muted-foreground">
+                            <td className="max-w-[200px] truncate px-4 py-3.5 align-top text-muted-foreground">
+                              {app.email}
+                            </td>
+                            <td className="max-w-[180px] truncate px-4 py-3.5 align-top text-xs text-muted-foreground">
                               {app.sentFrom ||
                                 (app.emailSent ? '—' : app.sendError ? 'Failed' : 'Queued…')}
                             </td>
-                            <td className="px-4 py-3 align-top">{app.jobType}</td>
-                            <td className="px-4 py-3 align-top text-xs">
+                            <td className="px-4 py-3.5 align-top">{app.jobType}</td>
+                            <td className="px-4 py-3.5 align-top text-xs">
                               {app.openedAt ? (
                                 <div>
-                                  <div className="font-medium text-emerald-400">Opened</div>
+                                  <div className="inline-flex items-center gap-1 font-medium text-emerald-400">
+                                    <Eye className="h-3 w-3" />
+                                    Opened
+                                  </div>
                                   <div className="text-muted-foreground">{formatDate(app.openedAt)}</div>
                                   {app.openCount > 1 && (
                                     <div className="text-muted-foreground">{app.openCount}× opens</div>
@@ -680,7 +814,7 @@ export default function ApplicationsPage() {
                                 <span className="text-muted-foreground">—</span>
                               )}
                             </td>
-                            <td className="px-4 py-3 align-top">
+                            <td className="px-4 py-3.5 align-top">
                               <Badge variant={statusVariant(app.status)} className="capitalize">
                                 {app.status}
                               </Badge>
@@ -688,14 +822,16 @@ export default function ApplicationsPage() {
                                 <div className="mt-1 text-xs text-destructive">Send failed</div>
                               )}
                             </td>
-                            <td className="px-4 py-3 align-top">{formatDate(app.appliedAt)}</td>
-                            <td className="px-4 py-3 align-top">
+                            <td className="px-4 py-3.5 align-top text-muted-foreground">
+                              {formatDate(app.appliedAt)}
+                            </td>
+                            <td className="px-4 py-3.5 align-top text-muted-foreground">
                               {formatDate(app.expiresAt)}
                               {app.status === 'applied' && daysLeft >= 0 && (
-                                <div className="text-xs text-muted-foreground">{daysLeft}d left</div>
+                                <div className="text-xs">{daysLeft}d left</div>
                               )}
                             </td>
-                            <td className="px-4 py-3 align-top">
+                            <td className="px-4 py-3.5 align-top">
                               <div className="flex gap-2">
                                 <Button size="sm" variant="outline" onClick={() => openEdit(app)}>
                                   Edit
